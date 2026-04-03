@@ -1,0 +1,709 @@
+[
+    {
+        "id": "Alpha 1",
+        "category": "波動與區間",
+        "formula_comment": "//rank(Ts_ArgMax(SignedPower((returns<0?stddev(returns,20):close), 2), 5))-0.5",
+        "dolphindb_code": "def WQAlpha1(close){\n    ts = mimax(pow(iif(ratios(close) - 1 < 0, mstd(ratios(close) - 1, 20), close), 2.0), 5)\n    return rowRank(X=ts, percent=true) - 0.5\n}",
+        "description_zh": "利用價格或波動的極值。捕捉極端行情後的均值回歸"
+    },
+    {
+        "id": "Alpha 2",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * correlation(rank(delta(log(volume), 2)), rank(((close - open) / open)), 6))",
+        "dolphindb_code": "def WQAlpha2(vol, close, open){\n    delta = log(vol) - log(mfirst(vol, 3))\n    rank1 = rowRank(delta, percent=true)\n    rank2 = rowRank((close - open) \\ open, percent=true)\n    return -mcorr(rank1, rank2, 6)\n}",
+        "description_zh": "成交量變化 vs 當日報酬的相關性。價量不一致 → 反轉訊號"
+    },
+    {
+        "id": "Alpha 3",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * correlation(rank(open), rank(volume), 10))",
+        "dolphindb_code": "def WQAlpha3(vol, open){\n    return -mcorr(rowRank(open, percent=true), rowRank(vol, percent=true), 10)\n}",
+        "description_zh": "開盤價與成交量的相關性。高開配高量通常代表過度反應 → 反轉"
+    },
+    {
+        "id": "Alpha 4",
+        "category": "橫截面排序",
+        "formula_comment": "//(-1 * Ts_Rank(rank(low), 9))",
+        "dolphindb_code": "def WQAlpha4(low){\n    return -mrank(rowRank(low, percent=true), true, 9)\n}",
+        "description_zh": "低價的時間序列排名。近期低點極端 → 反彈機率高"
+    },
+    {
+        "id": "Alpha 5",
+        "category": "橫截面排序",
+        "formula_comment": "//(rank((open - (sum(vwap, 10) / 10))) * (-1 * abs(rank((close - vwap)))))",
+        "dolphindb_code": "def WQAlpha5(vwap, open, close){\n    rank1 = rowRank((open - (msum(vwap, 10) \\ 10)), percent=true)\n    rank2 = rowRank((close - vwap), percent=true)\n    return rank1 * (-1 * abs(rank2))\n}",
+        "description_zh": "開盤價與 VWAP 偏離。價格偏離市場均價 → 修正（回歸）"
+    },
+    {
+        "id": "Alpha 6",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * correlation(open, volume, 10))",
+        "dolphindb_code": "def WQAlpha6(vol, open){\n    return -mcorr(open, vol, 10)\n}",
+        "description_zh": "開盤價與成交量的相關性。價格變動若無量支持 → 假訊號"
+    },
+    {
+        "id": "Alpha 7",
+        "category": "價量相關性",
+        "formula_comment": "//((adv20 < volume) ? ((-1 * ts_rank(abs(delta(close, 7)), 60)) * sign(delta(close, 7))) : (-1 * 1))",
+        "dolphindb_code": "def WQAlpha7(vol, close){\n    delta = close - mfirst(close, 8)\n    return iif(mavg(vol, 20) < vol, -mrank(abs(delta), true, 60) * sign(delta), -1)\n}",
+        "description_zh": "高成交量時使用動能。低成交量時直接偏空（避免噪音）"
+    },
+    {
+        "id": "Alpha 8",
+        "category": "動能與趨勢",
+        "formula_comment": "//(-1 * rank(((sum(open, 5) * sum(returns, 5)) - delay((sum(open, 5) * sum(returns, 5)), 10))))",
+        "dolphindb_code": "def WQAlpha8(open, close){\n    sums = msum(open, 5) * msum((ratios(close) - 1), 5)\n    return -rowRank((sums - mfirst(sums, 11)), percent=true)\n}",
+        "description_zh": "價格與報酬的變化（加速度概念）。捕捉趨勢變化的加速或減速"
+    },
+    {
+        "id": "Alpha 9",
+        "category": "動能與趨勢",
+        "formula_comment": "// ((0 < ts_min(delta(close, 1), 5)) ? delta(close, 1) : ((ts_max(delta(close, 1), 5) < 0) ? delta(close, 1) : (-1 * delta(close, 1))))",
+        "dolphindb_code": "def WQAlpha9(close){\n    delta = close - mfirst(close, 2)\n    iffalse = iif(mmax(delta, 5) < 0, delta, -delta)\n    return iif(0 < mmin(delta, 5), delta, iffalse)\n}",
+        "description_zh": "判斷連續上漲或下跌。趨勢市場用 momentum，震盪市場用反轉"
+    },
+    {
+        "id": "Alpha 10",
+        "category": "動能與趨勢",
+        "formula_comment": "//rank(((0 < ts_min(delta(close, 1), 4)) ? delta(close, 1) : ((ts_max(delta(close, 1), 4) < 0) ? delta(close, 1) : (-1 * delta(close, 1)))))",
+        "dolphindb_code": "def WQAlpha10(close){\n    delta = close - mfirst(close, 2)\n    iffalse = iif(mmax(delta, 4) < 0, delta, -delta)\n    return rowRank(iif(0 < mmin(delta, 4), delta, iffalse), percent=true)\n}",
+        "description_zh": "Alpha 9 的排名版本。用 cross-sectional rank 提高穩定性"
+    },
+    {
+        "id": "Alpha 11",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(ts_max((vwap - close), 3)) + rank(ts_min((vwap - close), 3))) * rank(delta(volume, 3)))",
+        "dolphindb_code": "def WQAlpha11(vwap, vol, close){\n    delta = vol - mfirst(vol, 4)\n    rank1 = rowRank(mmax((vwap - close), 3), percent=true)\n    rank2 = rowRank(mmin((vwap - close), 3), percent=true)\n    rank3 = rowRank(delta, percent=true)\n    return (rank1 + rank2) * rank3\n}",
+        "description_zh": "VWAP 偏離 + 成交量變化。價格偏離且量放大 → 資金行為訊號"
+    },
+    {
+        "id": "Alpha 12",
+        "category": "價量相關性",
+        "formula_comment": "//(sign(delta(volume, 1)) * (-1 * delta(close, 1)))",
+        "dolphindb_code": "def WQAlpha12(vol, close){\n    return sign((vol - mfirst(vol, 2))) * (-1 * (close - mfirst(close, 2)))\n}",
+        "description_zh": "成交量變動方向 × 價格反向。放量下跌可能是吸籌 → 看多"
+    },
+    {
+        "id": "Alpha 13",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * rank(covariance(rank(close), rank(volume), 5)))",
+        "dolphindb_code": "def WQAlpha13(vol, close){\n    return -rowRank(mcovar(rowRank(close, percent=true), rowRank(vol, percent=true), 5), percent=true)\n}",
+        "description_zh": "價格與成交量的共變異數。判斷價量關係是否支持趨勢"
+    },
+    {
+        "id": "Alpha 14",
+        "category": "價量相關性",
+        "formula_comment": "//((-1 * rank(delta(returns, 3))) * correlation(open, volume, 10))",
+        "dolphindb_code": "def WQAlpha14(vol, open, close){\n    returns = ratios(close) - 1\n    delta = returns - mfirst(returns, 4)\n    return -rowRank(delta, percent=true) * mcovar(open, vol, 10)\n}",
+        "description_zh": "報酬變化 × 價量關係。沒有量支持的動能較不可靠"
+    },
+    {
+        "id": "Alpha 15",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * sum(rank(correlation(rank(high), rank(volume), 3)), 3))",
+        "dolphindb_code": "def WQAlpha15(vol, high){\n    return -msum(rowRank(mcorr(rowRank(high, percent=true), rowRank(vol, percent=true), 3), percent=true), 3)\n}",
+        "description_zh": "高價與成交量的短期相關性。高點伴隨高量 → 過熱風險"
+    },
+    {
+        "id": "Alpha 16",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * rank(covariance(rank(high), rank(volume), 5)))",
+        "dolphindb_code": "def WQAlpha16(vol, high){\n    return -rowRank(mcovar(rowRank(high, percent=true), rowRank(vol, percent=true), 5), percent=true)\n}",
+        "description_zh": "價格（high）與成交量的共變異數。類似 Alpha 13，強化價量分析"
+    },
+    {
+        "id": "Alpha 17",
+        "category": "價量相關性",
+        "formula_comment": "//(((-1 * rank(ts_rank(close, 10))) * rank(delta(delta(close, 1), 1))) * rank(ts_rank((volume / adv20), 5)))",
+        "dolphindb_code": "def WQAlpha17(vol, close){\n    rank1 = rowRank(mrank(close, true, 10), percent=true)\n    rank2 = rowRank((close - mfirst(close, 2)) - mfirst((close - mfirst(close, 2)), 2), percent=true)\n    rank3 = rowRank(mrank((vol \\ mavg(vol, 20)), true, 5), percent=true)\n    return -rank1 * rank2 * rank3\n}",
+        "description_zh": "價格趨勢 + 加速度 + 成交量。多因子結合的進階動能訊號"
+    },
+    {
+        "id": "Alpha 18",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * rank(((stddev(abs((close - open)), 5) + (close - open)) + correlation(close, open, 10))))",
+        "dolphindb_code": "def WQAlpha18(close, open){\n    return -rowRank((mstd(abs(close - open), 5) + close - open + mcorr(close, open, 10)), percent=true)\n}",
+        "description_zh": "波動 + 當日價差 + 價格相關性。市場不穩定時產生反轉機會"
+    },
+    {
+        "id": "Alpha 19",
+        "category": "動能與趨勢",
+        "formula_comment": "//((-1 * sign(((close - delay(close, 7)) + delta(close, 7)))) * (1 + rank((1 + sum(returns, 250)))))",
+        "dolphindb_code": "def WQAlpha19(close){\n    return -sign(close - mfirst(close, 8) + close - mfirst(close, 8)) * (1 + rowRank((1 + msum((ratios(close) - 1), 250)), percent=true))\n}",
+        "description_zh": "長期報酬 + 短期價格變化。結合長期趨勢與短期反轉"
+    },
+    {
+        "id": "Alpha 20",
+        "category": "動能與趨勢",
+        "formula_comment": "//(((-1 * rank((open - delay(high, 1)))) * rank((open - delay(close, 1)))) * rank((open - delay(low, 1))))",
+        "dolphindb_code": "def WQAlpha20(open, close, high, low){\n    rank1 = rowRank((open - mfirst(high, 2)), percent=true)\n    rank2 = rowRank((open - mfirst(close, 2)), percent=true)\n    rank3 = rowRank((open - mfirst(low, 2)), percent=true)\n    return -rank1 * rank2 * rank3\n}",
+        "description_zh": "開盤價相對昨日高低收。判斷市場情緒與開盤定位"
+    },
+    {
+        "id": "Alpha 21",
+        "category": "價量相關性",
+        "formula_comment": "//((((sum(close, 8) / 8) + stddev(close, 8)) < (sum(close, 2) / 2)) ? (-1 * 1) : (((sum(close, 2) / 2) < ((sum(close, 8) / 8) - stddev(close, 8))) ? 1 : (((1 < (volume / adv20)) || ((volume / adv20) == 1)) ? 1 : (-1 * 1))))",
+        "dolphindb_code": "def WQAlpha21(close, vol){\n    cond1 = (msum(close, 8) \\ 8 + mstd(close, 8)) < (msum(close, 2) \\ 2)\n    cond2 = (msum(close, 2) \\ 2) < (msum(close, 8) \\ 8 - mstd(close, 8))\n    cond3 = (1 < (vol \\ mavg(vol, 20))) || (vol \\ mavg(vol, 20) == 1)\n    return iif(cond1, -1, iif(cond2, 1, iif(cond3, 1, -1)))\n}",
+        "description_zh": "短期均價 vs 長期均價＋波動。判斷價格是否過熱或過冷。搭配成交量決定方向"
+    },
+    {
+        "id": "Alpha 22",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * (delta(correlation(high, volume, 5), 5) * rank(stddev(close, 20))))",
+        "dolphindb_code": "def WQAlpha22(close, vol, high){\n    delta = mcorr(high, vol, 5) - mfirst(mcorr(high, vol, 5), 6)\n    return -delta * rowRank(mstd(close, 20), percent=true)\n}",
+        "description_zh": "高價與成交量相關性的變化。波動越大權重越高。捕捉價量關係轉折"
+    },
+    {
+        "id": "Alpha 23",
+        "category": "動能與趨勢",
+        "formula_comment": "//(((sum(high, 20) / 20) < high) ? (-1 * delta(high, 2)) : 0)",
+        "dolphindb_code": "def WQAlpha23(high){\n    delta = high - mfirst(high, 3)\n    return iif((msum(high, 20) \\ 20 < high), -delta, 0)\n}",
+        "description_zh": "當前 high 是否高於長期平均。若過高 → 做反轉。屬於 overbought 訊號"
+    },
+    {
+        "id": "Alpha 24",
+        "category": "動能與趨勢",
+        "formula_comment": "//((((delta((sum(close, 100) / 100), 100) / delay(close, 100)) < 0.05) || ((delta((sum(close, 100) / 100), 100) / delay(close, 100)) == 0.05)) ? (-1 * (close - ts_min(close, 100))) : (-1 * delta(close, 3)))",
+        "dolphindb_code": "def WQAlpha24(close){\n    cond = (msum(close, 100) \\ 100 - mfirst(msum(close, 100) \\ 100, 101)) \\ mfirst(close, 101) <= 0.05\n    return iif(cond, -(close - mmin(close, 100)), -(close - mfirst(close, 4)))\n}",
+        "description_zh": "長期趨勢變化（100天）。趨勢弱 → 用均值回歸。趨勢強 → 用短期動能"
+    },
+    {
+        "id": "Alpha 25",
+        "category": "價量相關性",
+        "formula_comment": "//rank(((((-1 * returns) * adv20) * vwap) * (high - close)))",
+        "dolphindb_code": "def WQAlpha25(close, vol, high, vwap){\n    return rowRank((-(ratios(close) - 1) * mavg(vol, 20) * vwap * (high -close)), percent=true)\n}",
+        "description_zh": "報酬 × 成交量 × VWAP × 高低差。綜合資金與價格壓力。捕捉拋售或追價行為"
+    },
+    {
+        "id": "Alpha 26",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * ts_max(correlation(ts_rank(volume, 5), ts_rank(high, 5), 5), 3))",
+        "dolphindb_code": "def WQAlpha26(vol, high){\n    return -mmax(mcorr(mrank(vol, true, 5), mrank(high, true, 5), 5), 3)\n}",
+        "description_zh": "volume 與 high 的排序相關性。取短期最大值。捕捉極端資金推動行情"
+    },
+    {
+        "id": "Alpha 27",
+        "category": "價量相關性",
+        "formula_comment": "//((0.5 < rank((sum(correlation(rank(volume), rank(vwap), 6), 2) / 2.0))) ? (-1 * 1) : 1)",
+        "dolphindb_code": "def WQAlpha27(vol, vwap){\n    return iif(0.5 < rowRank((msum(mcorr(rowRank(vol, percent=true), rowRank(vwap, percent=true), 6), 2) \\ 2.0), percent=true), -1, 1)\n}",
+        "description_zh": "volume 與 VWAP 的相關性。高相關 → 過度一致 → 反轉。低相關 → 正常 → 順勢"
+    },
+    {
+        "id": "Alpha 28",
+        "category": "價量相關性",
+        "formula_comment": "//scale(((correlation(adv20, low, 5) + ((high + low) / 2)) - close))",
+        "dolphindb_code": "def WQAlpha28(vol, high, low, close){\n    toscale = mcorr(mavg(vol, 20), low, 5) + ((high + low) \\ 2) - close\n    return toscale \\ rowSum(abs(toscale))\n}",
+        "description_zh": "成交量（流動性）與 low 的關係。再加上中間價與收盤價差。判斷價格是否偏離合理區間"
+    },
+    {
+        "id": "Alpha 29",
+        "category": "動能與趨勢",
+        "formula_comment": "//(min(product(rank(rank(scale(log(sum(ts_min(rank(rank((-1 * rank(delta((close - 1), 5))))), 2), 1))))), 1), 5) + ts_rank(delay((-1 * returns), 6), 5))",
+        "dolphindb_code": "def WQAlpha29(close){\n    toscale = log(mmin(rowRank(rowRank((-rowRank((close - 1 - mfirst(close - 1, 6)), percent=true)), percent=true), percent=true), 2))\n    scale = toscale \\ rowSum(abs(toscale))\n    ranks = rowRank(rowRank(scale, percent=true), percent=true)\n    return mmin(ranks, 5) + mrank(mfirst(-(ratios(close) - 1), 7), true, 5)\n}",
+        "description_zh": "多層 rank + log + min。搭配短期反向報酬。捕捉極端價格行為"
+    },
+    {
+        "id": "Alpha 30",
+        "category": "價量相關性",
+        "formula_comment": "//(((1.0 - rank(((sign((close - delay(close, 1))) + sign((delay(close, 1) - delay(close, 2)))) + sign((delay(close, 2) - delay(close, 3)))))) * sum(volume, 5)) / sum(volume, 20))",
+        "dolphindb_code": "def WQAlpha30(vol, close){\n    rank1 = rowRank(sign(close - mfirst(close, 2)) + sign(mfirst(close, 2) - mfirst(close, 3)) + sign(mfirst(close, 3) - mfirst(close, 4)), percent=true)\n    return (1.0 - rank1) * msum(vol, 5) \\ msum(vol, 20)\n}",
+        "description_zh": "連續價格方向（3日）。搭配成交量比例。趨勢強度 × 資金支持"
+    },
+    {
+        "id": "Alpha 31",
+        "category": "價量相關性",
+        "formula_comment": "// ((rank(rank(rank(decay_linear((-1 * rank(rank(delta(close, 10)))), 10)))) + rank((-1 * delta(close, 3)))) + sign(scale(correlation(adv20, low, 12))))",
+        "dolphindb_code": "def WQAlpha31(vol, close, low){\n    decay_linear = mavg(-rowRank(rowRank((close - mfirst(close, 11)), percent=true), percent=true), 1..10)\n    rank1 = rowRank(rowRank(rowRank(decay_linear, percent=true), percent=true), percent=true)\n    rank2 = rowRank(-(close - mfirst(close, 4)), percent=true)\n    toscale = mcorr(mavg(vol, 20), low, 12)\n    scale = toscale \\ rowSum(abs(toscale))\n    return rank1 + rank2 + sign(scale)\n}",
+        "description_zh": "長期趨勢（decay）。短期價格變動。流動性與低價相關性。多因子融合"
+    },
+    {
+        "id": "Alpha 32",
+        "category": "價量相關性",
+        "formula_comment": "//(scale(((sum(close, 7) / 7) - close)) + (20 * scale(correlation(vwap, delay(close, 5), 230))))",
+        "dolphindb_code": "def WQAlpha32(close, vwap){\n    toscale1 = msum(close, 7) \\ 7 - close\n    scale1 = toscale1 \\ rowSum(abs(toscale1))\n    toscale2 = mcorr(vwap, mfirst(close, 6), 230)\n    scale2 = toscale2 \\ rowSum(abs(toscale2))\n    return scale1 + 20 * scale2\n}",
+        "description_zh": "短期均值回歸（7天）。長期 VWAP correlation（230天）。短期＋長期結合"
+    },
+    {
+        "id": "Alpha 33",
+        "category": "橫截面排序",
+        "formula_comment": "//rank((-1 * ((1 - (open / close))^1)))",
+        "dolphindb_code": "def WQAlpha33(open, close){\n    return rowRank((open \\ close - 1), percent=true)\n}",
+        "description_zh": "開盤 vs 收盤。當日價格方向。簡單動能訊號"
+    },
+    {
+        "id": "Alpha 34",
+        "category": "動能與趨勢",
+        "formula_comment": "//rank(((1 - rank((stddev(returns, 2) / stddev(returns, 5)))) + (1 - rank(delta(close, 1)))))",
+        "dolphindb_code": "def WQAlpha34(close){\n    return rowRank(1 - rowRank((mstd(ratios(close) - 1, 2) \\ mstd(ratios(close) - 1, 5)), percent=true) + 1 - rowRank((close - mfirst(close, 2)), percent=true), percent=true)\n}",
+        "description_zh": "短期 vs 中期波動比。價格變動。捕捉波動結構變化"
+    },
+    {
+        "id": "Alpha 35",
+        "category": "價量相關性",
+        "formula_comment": "//((Ts_Rank(volume, 32) * (1 - Ts_Rank(((close + high) - low), 16))) * (1 - Ts_Rank(returns, 32)))",
+        "dolphindb_code": "def WQAlpha35(vol, close, high, low){\n    return mrank(vol, true, 32) * (1 - mrank((close + high - low), true, 16)) * (1 - mrank((ratios(close) - 1), true, 32))\n}",
+        "description_zh": "成交量排名。價格區間位置。報酬排名。三者交互判斷"
+    },
+    {
+        "id": "Alpha 36",
+        "category": "價量相關性",
+        "formula_comment": "//(((((2.21 * rank(correlation((close - open), delay(volume, 1), 15))) + (0.7 * rank((open - close)))) + (0.73 * rank(Ts_Rank(delay((-1 * returns), 6), 5)))) + rank(abs(correlation(vwap, adv20, 6)))) + (0.6 * rank((((sum(close, 200) / 200) - open) * (close - open)))))",
+        "dolphindb_code": "def WQAlpha36(vol, open, close, vwap){\n    return 2.21 * rowRank(mcorr((close - open), mfirst(vol, 2), 15), percent=true) + 0.7 * rowRank((open - close), percent=true) + 0.73 * rowRank(mrank(mfirst(-(ratios(close) - 1), 7), true, 5), percent=true) + rowRank(abs(mcorr(vwap, mavg(vol, 20), 6)), percent=true) + 0.6 * rowRank((msum(close, 200) \\ 200 - open) * (close - open), percent=true)\n}",
+        "description_zh": "超複合 alpha（加權）。價差、量、長期趨勢。多訊號融合模型"
+    },
+    {
+        "id": "Alpha 37",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(correlation(delay((open - close), 1), close, 200)) + rank((open - close)))",
+        "dolphindb_code": "def WQAlpha37(open, close){\n    return rowRank(mcorr(mfirst((open - close), 2), close, 200), percent=true) + rowRank((open - close), percent=true)\n}",
+        "description_zh": "開盤-收盤價差。長期 correlation（200天）。判斷價格結構"
+    },
+    {
+        "id": "Alpha 38",
+        "category": "橫截面排序",
+        "formula_comment": "//((-1 * rank(Ts_Rank(close, 10))) * rank((close / open)))",
+        "dolphindb_code": "def WQAlpha38(open, close){\n    return -rowRank(mrank(close, true, 10), percent=true) * rowRank((close \\ open), percent=true)\n}",
+        "description_zh": "長期價格排名。× 當日報酬（close/open）。趨勢 + 當日強度"
+    },
+    {
+        "id": "Alpha 39",
+        "category": "價量相關性",
+        "formula_comment": "//((-1 * rank((delta(close, 7) * (1 - rank(decay_linear((volume / adv20), 9)))))) * (1 + rank(sum(returns, 250))))",
+        "dolphindb_code": "def WQAlpha39(vol, close){\n    decay_linear = mavg((vol \\ mavg(vol, 20)), 1..9)\n    return -rowRank((close - mfirst(close, 8)) * (1 - rowRank(decay_linear, percent=true)), percent=true) * (1 + rowRank(msum(ratios(close - 1), 250), percent=true))\n}",
+        "description_zh": "7日動能。× volume decay。× 長期報酬。趨勢強弱結合"
+    },
+    {
+        "id": "Alpha 40",
+        "category": "價量相關性",
+        "formula_comment": "//((-1 * rank(stddev(high, 10))) * correlation(high, volume, 10))",
+        "dolphindb_code": "def WQAlpha40(vol, high){\n    return -rowRank(mstd(high, 10), percent=true) * mcorr(high, vol, 10)\n}",
+        "description_zh": "high 波動。× high-volume correlation。波動＋資金行為"
+    },
+    {
+        "id": "Alpha 41",
+        "category": "橫截面排序",
+        "formula_comment": "//(((high * low)^0.5) - vwap)",
+        "dolphindb_code": "def WQAlpha41(high, low, vwap){\n    return pow(high * low, 0.5) - vwap\n}",
+        "description_zh": "幾何平均價（high × low）。與 VWAP 比較。判斷價格偏離"
+    },
+    {
+        "id": "Alpha 42",
+        "category": "橫截面排序",
+        "formula_comment": "//(rank((vwap - close)) / rank((vwap + close)))",
+        "dolphindb_code": "def WQAlpha42(vwap, close){\n    return rowRank((vwap - close), percent=true) \\ rowRank((vwap + close), percent=true)\n}",
+        "description_zh": "VWAP vs close。比例形式。價格相對位置"
+    },
+    {
+        "id": "Alpha 43",
+        "category": "價量相關性",
+        "formula_comment": "//(ts_rank((volume / adv20), 20) * ts_rank((-1 * delta(close, 7)), 8))",
+        "dolphindb_code": "def WQAlpha43(vol, close){\n    return mrank((vol \\ mavg(vol, 20)), true, 20) * mrank(-(close - mfirst(close, 8)), true, 8)\n}",
+        "description_zh": "成交量強度（vs ADV）。× 價格反向動能。高量下的反轉"
+    },
+    {
+        "id": "Alpha 44",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * correlation(high, rank(volume), 5))",
+        "dolphindb_code": "def WQAlpha44(vol, high){\n    return -mcorr(high, rowRank(vol, percent=true), 5)\n}",
+        "description_zh": "high 與 volume rank correlation。高價＋高量 → 過熱。反轉"
+    },
+    {
+        "id": "Alpha 45",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * ((rank((sum(delay(close, 5), 20) / 20)) * correlation(close, volume, 2)) * rank(correlation(sum(close, 5), sum(close, 20), 2))))",
+        "dolphindb_code": "def WQAlpha45(vol, close){\n    return -rowRank(msum(mfirst(close, 6), 20) \\ 20, percent=true) * mcorr(close, vol, 2) * rowRank(mcorr(msum(close, 5), msum(close, 20), 2), percent=true)\n}",
+        "description_zh": "長期均價（delay）。× 價量關係。× 價格趨勢一致性。多重條件"
+    },
+    {
+        "id": "Alpha 46",
+        "category": "動能與趨勢",
+        "formula_comment": "//((0.25 < (((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10))) ? (-1 * 1) : (((((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10)) < 0) ? 1 : ((-1 * 1) * (close - delay(close, 1)))))",
+        "dolphindb_code": "def WQAlpha46(close){\n    cond = (mfirst(close, 21) - mfirst(close, 11)) \\ 10 - (mfirst(close, 11) - close) \\ 10\n    return iif(0.25 < cond, -1, iif(cond < 0, 1, (mfirst(close, 2) - close)))\n}",
+        "description_zh": "長短期趨勢差。判斷趨勢加速或減速。動能 or 反轉切換"
+    },
+    {
+        "id": "Alpha 47",
+        "category": "價量相關性",
+        "formula_comment": "//((((rank((1 / close)) * volume) / adv20) * ((high * rank((high - close))) / (sum(high, 5) / 5))) - rank((vwap - delay(vwap, 5))))",
+        "dolphindb_code": "def WQAlpha47(vol, close, high, vwap){\n    return rowRank(1 \\ close, percent=true) * vol \\ mavg(vol, 20) * (high * rowRank(high - close, percent=true) \\ (msum(high, 5) \\ 5)) - rowRank(vwap - mfirst(vwap, 6), percent=true)\n}",
+        "description_zh": "價格倒數（低價股偏好）。× volume。× 高價區間位置。− VWAP變化。綜合資金＋價格"
+    },
+    {
+        "id": "Alpha 48",
+        "category": "行業中性化",
+        "formula_comment": "//(indneutralize(((correlation(delta(close, 1), delta(delay(close, 1), 1), 250) * delta(close, 1)) / close), IndClass.subindustry) / sum(((delta(close, 1) / delay(close, 1))^2), 250))",
+        "dolphindb_code": "def WQAlpha48(close, indclass){\n    x = mcorr(close - mfirst(close, 2), mfirst(close, 2) - mfirst(mfirst(close, 2), 2), 250) * (close - mfirst(close, 2)) \\ close\n    tmpsum = msum(pow((close - mfirst(close, 2)) \\ mfirst(close, 2), 2), 250)\n    return byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業中性化動能。將日報酬率與昨日報酬率的長週期相關性經過所屬的子行業(subindustry)去均值中性化，降低行業Beta的干擾，提純Alpha。"
+    },
+    {
+        "id": "Alpha 49",
+        "category": "動能與趨勢",
+        "formula_comment": "//(((((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10)) < (-1 * 0.1)) ? 1 : ((-1 * 1) * (close - delay(close, 1))))",
+        "dolphindb_code": "def WQAlpha49(close){\n    cond = ((mfirst(close, 21) - mfirst(close, 11)) \\ 10 - (mfirst(close, 11) - close) \\ 10) < -0.1\n    return iif(cond, 1, mfirst(close, 2) - close)\n}",
+        "description_zh": "趨勢變化強度（長短期）。強反轉 → 做多。否則跟隨短期價格"
+    },
+    {
+        "id": "Alpha 50",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * ts_max(rank(correlation(rank(volume), rank(vwap), 5)), 5))",
+        "dolphindb_code": "def WQAlpha50(vol, vwap){\n    return -mmax(rowRank(mcorr(rowRank(vol, percent=true), rowRank(vwap, percent=true), 5), percent=true), 5)\n}",
+        "description_zh": "volume vs VWAP correlation。取極值。捕捉過度一致行為"
+    },
+    {
+        "id": "Alpha 51",
+        "category": "動能與趨勢",
+        "formula_comment": "//(((((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10)) < (-1 * 0.05)) ? 1 : ((-1 * 1) * (close - delay(close, 1))))",
+        "dolphindb_code": "def WQAlpha51(close){\n    cond = (mfirst(close, 21) - mfirst(close, 11)) \\ 10 - (mfirst(close, 11) - close) \\ 10 < -0.05\n    return iif(cond, 1, -(close - mfirst(close, 2)))\n}",
+        "description_zh": "長短期趨勢差。趨勢明顯下滑 → 做多（反轉）。否則跟隨短期價格"
+    },
+    {
+        "id": "Alpha 52",
+        "category": "價量相關性",
+        "formula_comment": "//((((-1 * ts_min(low, 5)) + delay(ts_min(low, 5), 5)) * rank(((sum(returns, 240) - sum(returns, 20)) / 220))) * ts_rank(volume, 5))",
+        "dolphindb_code": "def WQAlpha52(vol, close, low){\n    return (-mmin(low, 5) + mfirst(mmin(low, 5), 6)) * rowRank((msum(ratios(close) - 1, 240) - msum(ratios(close) - 1, 220)) \\ 220, percent=true) * mrank(vol, true, 5)\n}",
+        "description_zh": "低價極值變化。長短期報酬差。成交量強度。捕捉底部反轉"
+    },
+    {
+        "id": "Alpha 53",
+        "category": "動能與趨勢",
+        "formula_comment": "//(-1 * delta((((close - low) - (high - close)) / (close - low)), 9))",
+        "dolphindb_code": "def WQAlpha53(close, high, low){\n    return -(((close - low) - (high - close)) \\ (close - low) - mfirst(((close - low) - (high - close)) \\ (close - low), 10))\n}",
+        "description_zh": "收盤在區間（high-low）的位置變化。偏向上/下的轉變。判斷買賣壓力"
+    },
+    {
+        "id": "Alpha 54",
+        "category": "橫截面排序",
+        "formula_comment": "//((-1 * ((low - close) * (open^5))) / ((low - high) * (close^5)))",
+        "dolphindb_code": "def WQAlpha54(open, close, high, low){\n    return -(low - close) * pow(open, 5) \\ ((low - high) * pow(close, 5))\n}",
+        "description_zh": "open、close 與 high-low 的非線性比例。強化極端價格差異。偵測異常行情"
+    },
+    {
+        "id": "Alpha 55",
+        "category": "價量相關性",
+        "formula_comment": "//(-1 * correlation(rank(((close - ts_min(low, 12)) / (ts_max(high, 12) - ts_min(low, 12)))), rank(volume), 6))",
+        "dolphindb_code": "def WQAlpha55(vol, close, high, low){\n    return -mcorr(rowRank((close - mmin(low, 12)) \\ (mmax(high, 12) - mmin(low, 12)), percent=true), rowRank(vol, percent=true), 6)\n}",
+        "description_zh": "價格在區間位置 × 成交量。價量關係異常 → 反轉"
+    },
+    {
+        "id": "Alpha 56",
+        "category": "行業中性化",
+        "formula_comment": "//(0 - (1 * (rank((sum(returns, 10) / sum(sum(returns, 2), 3))) * rank((returns * cap)))))",
+        "dolphindb_code": "def WQAlpha56(close, cap){\n    tmp1 = msum(ratios(close) - 1, 10) \\ msum(msum(ratios(close) - 1, 2), 3)\n    tmp2 = each(mul, (ratios(close) - 1), cap.row(0))\n    return (-rowRank(tmp1) * rowRank(tmp2))\n}",
+        "description_zh": "行業中性化反轉動量。十日收益率相對三日內兩日平均收益的比值排序，結合收益率與市值的排序乘積，全因子做負向反轉。"
+    },
+    {
+        "id": "Alpha 57",
+        "category": "橫截面排序",
+        "formula_comment": "//(0 - (1 * ((close - vwap) / decay_linear(rank(ts_argmax(close, 30)), 2))))",
+        "dolphindb_code": "def WQAlpha57(close, vwap){\n    return -(close - vwap) \\ mavg(rowRank(mimax(close, 30), percent=true), 1..2)\n}",
+        "description_zh": "close 與 VWAP 偏離。再用「最近高點位置」平滑。捕捉偏離修正"
+    },
+    {
+        "id": "Alpha 58",
+        "category": "行業中性化",
+        "formula_comment": "//(-1 * Ts_Rank(decay_linear(correlation(IndNeutralize(vwap, IndClass.sector), volume, 3.92795), 7.89291), 5.50322))",
+        "dolphindb_code": "def WQAlpha58(vol, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業中性化VWAP與量相關性因子。將VWAP針對所屬板塊(sector)做去均值中性化後，計算與成交量的短期相關性並平滑化，最後取排序的反轉。"
+    },
+    {
+        "id": "Alpha 59",
+        "category": "行業中性化",
+        "formula_comment": "//(-1 * Ts_Rank(decay_linear(correlation(IndNeutralize(((vwap * 0.728317) + (vwap * (1 - 0.728317))), IndClass.industry), volume, 4.25197), 16.2289), 8.19648))",
+        "dolphindb_code": "def WQAlpha59(vol, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業中性化(綜合配置)。邏輯與Alpha 58相似，差異在於參數調教更複雜，加入0.728的權重混合，並對大行業(industry)進行去均質化。"
+    },
+    {
+        "id": "Alpha 60",
+        "category": "價量相關性",
+        "formula_comment": "//(0 - (1 * ((2 * scale(rank(((((close - low) - (high - close)) / (high - low)) * volume)))) - scale(rank(ts_argmax(close, 10))))))",
+        "dolphindb_code": "def WQAlpha60(vol, close, high, low){\n    toscale1 = rowRank(((close - low) - (high - close)) \\ (high - low) * vol, percent=true)\n    scale1 = toscale1 \\ rowSum(abs(toscale1))\n    toscale2 = rowRank(mimax(close, 10), percent=true)\n    scale2 = toscale2 \\ rowSum(abs(toscale2))\n    return -(2 * scale1 - scale2)\n}",
+        "description_zh": "價格在區間中的位置 × volume。減去近期極值。判斷強弱轉折"
+    },
+    {
+        "id": "Alpha 61",
+        "category": "價量相關性",
+        "formula_comment": "//(rank((vwap - ts_min(vwap, 16.1219))) < rank(correlation(vwap, adv180, 17.9282)))",
+        "dolphindb_code": "def WQAlpha61(vol, vwap){\n    return rowRank(vwap - mmin(vwap, 16), percent=true) < rowRank(mcorr(vwap, mavg(vol, 180), 18), percent=true)\n}",
+        "description_zh": "VWAP 相對低點。vs VWAP 與長期成交量的相關性。判斷資金主導程度"
+    },
+    {
+        "id": "Alpha 62",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(correlation(vwap, sum(adv20, 22.4101), 9.91009)) < rank(((rank(open) + rank(open)) < (rank(((high + low) / 2)) + rank(high))))) * -1)",
+        "dolphindb_code": "def WQAlpha62(vol, vwap, open, high, low){\n    return (rowRank(mcorr(vwap, msum(mavg(vol, 20), 22), 10), percent=true) < rowRank((rowRank(open, percent=true) + rowRank(open, percent=true)) < (rowRank((high + low) \\ 2, percent=true) + rowRank(high, percent=true)), percent=true)) * (-1)\n}",
+        "description_zh": "VWAP 與量的關係。vs 價格結構（open / high / low）。判斷價格是否合理"
+    },
+    {
+        "id": "Alpha 63",
+        "category": "行業中性化",
+        "formula_comment": "//((rank(decay_linear(delta(IndNeutralize(close, IndClass.industry), 2.25164), 8.22237)) - rank(decay_linear(correlation(((vwap * 0.318108) + (open * (1 - 0.318108))), sum(adv180, 37.2467), 13.557), 12.2883))) * -1)",
+        "dolphindb_code": "def WQAlpha63(vol, open, close, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業價量中性化乖離。比較收盤價在行業(industry)中去均值化的動能，與VWAP與開盤組合對近半年均量的長週期相關性。"
+    },
+    {
+        "id": "Alpha 64",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(correlation(sum(((open * 0.178404) + (low * (1 - 0.178404))), 12.7054), sum(adv120, 12.7054), 16.6208)) < rank(delta(((((high + low) / 2) * 0.178404) + (vwap * (1 - 0.178404))), 3.69741))) * -1)",
+        "dolphindb_code": "def WQAlpha64(vol, vwap, open, high, low){\n    rank1 = rowRank(mcorr(msum(open * 0.178404 + low * (1 - 0.178404), 13), msum(mavg(vol, 120), 13), 17), percent=true)\n    deltax = (high + low) \\ 2 * 0.178404 + vwap * (1 - 0.178404)\n    rank2 = rowRank(deltax - mfirst(deltax, 5), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "open+low vs volume correlation。vs 價格變化。多維度價量判斷"
+    },
+    {
+        "id": "Alpha 65",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(correlation(((open * 0.00817205) + (vwap * (1 - 0.00817205))), sum(adv60, 8.6911), 6.40374)) < rank((open - ts_min(open, 13.635)))) * -1)",
+        "dolphindb_code": "def WQAlpha65(vol, vwap, open){\n    rank1 = rowRank(mcorr((open * 0.00817205 + vwap * (1 - 0.00817205)), msum(mavg(vol, 60), 9), 6), percent=true)\n    rank2 = rowRank(open - mmin(open, 14), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "VWAP/open 與成交量關係。vs open 的位置。判斷開盤定價是否合理"
+    },
+    {
+        "id": "Alpha 66",
+        "category": "動能與趨勢",
+        "formula_comment": "//((rank(decay_linear(delta(vwap, 3.51013), 7.23052)) + Ts_Rank(decay_linear(((((low * 0.96633) + (low * (1 - 0.96633))) - vwap) / (open - ((high + low) / 2))), 11.4157), 6.72611)) * -1)",
+        "dolphindb_code": "def WQAlpha66(vwap, high, low, open){\n    return (rowRank(mavg(vwap - mfirst(vwap, 5), 1..7), percent=true) + mrank(mavg((low - vwap) \\ (open - (high - low) \\ 2), 1..11), true, 11)) * (-1)\n}",
+        "description_zh": "VWAP 變化（動能）。價格相對位置。綜合短期偏離"
+    },
+    {
+        "id": "Alpha 67",
+        "category": "行業中性化",
+        "formula_comment": "//((rank((high - ts_min(high, 2.14593)))^rank(correlation(IndNeutralize(vwap, IndClass.sector), IndNeutralize(adv20, IndClass.subindustry), 6.02936))) * -1)",
+        "dolphindb_code": "def WQAlpha67(vol, high, vwap, indclass){\n    tmp_vwap = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "中位數相關與高點波動。取近期高價突破區間底部的排序，指數化乘上板塊中性化VWAP與子行業中性化均量的相關性。極度複雜的行業比較。"
+    },
+    {
+        "id": "Alpha 68",
+        "category": "價量相關性",
+        "formula_comment": "//((Ts_Rank(correlation(rank(high), rank(adv15), 8.91644), 13.9333) < rank(delta(((close * 0.518371) + (low * (1 - 0.518371))), 1.06157))) * -1)",
+        "dolphindb_code": "def WQAlpha68(vol, close, high, low){\n    rank1 = mrank(mcorr(rowRank(high, percent=true), rowRank(mavg(vol, 15), percent=true), 9), true, 14)\n    deltax = close * 0.518371 + low * (1 - 0.518371)\n    rank2 = rowRank(deltax - mfirst(deltax, 2), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "high 與成交量（短期）。vs 價格變動。捕捉資金推動行情"
+    },
+    {
+        "id": "Alpha 69",
+        "category": "行業中性化",
+        "formula_comment": "//((rank(ts_max(delta(IndNeutralize(vwap, IndClass.industry), 2.72412), 4.79344))^Ts_Rank(correlation(((close * 0.490655) + (vwap * (1 - 0.490655))), adv20, 4.92416), 9.0615)) * -1)",
+        "dolphindb_code": "def WQAlpha69(vol, close, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業中性化VWAP動能極大值。計算VWAP在行業(industry)去均值的動能並取5日極大值，指數化乘上合成價格與均量20日相關性的時間序列排序。做空波動率跳升者。"
+    },
+    {
+        "id": "Alpha 70",
+        "category": "行業中性化",
+        "formula_comment": "//((rank(delta(vwap, 1.29456))^Ts_Rank(correlation(IndNeutralize(close, IndClass.industry), adv50, 17.8256), 17.9171)) * -1)",
+        "dolphindb_code": "def WQAlpha70(vol, close, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "均值發散與跨行業VWAP。計算VWAP短週期動量的排序，指數化乘上收盤價去均值與中長期均量相關性的時間序列排序。用於捕捉跨行業強勢且量能背離跡象。"
+    },
+    {
+        "id": "Alpha 71",
+        "category": "價量相關性",
+        "formula_comment": "//max(Ts_Rank(decay_linear(correlation(Ts_Rank(close, 3.43976), Ts_Rank(adv180, 12.0647), 18.0175), 4.20501), 15.6948), Ts_Rank(decay_linear((rank(((low + open) - (vwap + vwap)))^2), 16.4662), 4.4388))",
+        "dolphindb_code": "def WQAlpha71(vol, vwap, close, open, low){\n    decay_linear1 = mavg(mcorr(mrank(close, true, 3), mrank(mavg(vol, 180), true, 12), 18), 1..4)\n    rank1 = mrank(decay_linear1, true, 16)\n    decay_linear2 = mavg(pow(rowRank(low + open - (vwap + vwap), percent=true), 2), 1..16)\n    rank2 = mrank(decay_linear2, true, 4)\n    return max(rank1, rank2)\n}",
+        "description_zh": "兩組訊號取最大值。價格與成交量關係。價格偏離 VWAP。選最強訊號"
+    },
+    {
+        "id": "Alpha 72",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(decay_linear(correlation(((high + low) / 2), adv40, 8.93345), 10.1519)) / rank(decay_linear(correlation(Ts_Rank(vwap, 3.72469), Ts_Rank(volume, 18.5188), 6.86671), 2.95011)))",
+        "dolphindb_code": "def WQAlpha72(vol, vwap, high, low){\n    rank1 = rowRank(mavg(mcorr((high + low) \\ 2, mavg(vol, 40), 9), 1..10), percent=true)\n    rank2 = rowRank(mavg(mcorr(mrank(vwap, true, 4), mrank(vol, true, 19), 7), 1..3), percent=true)\n    return rank1 \\ rank2\n}",
+        "description_zh": "中價（high+low）與成交量。vs VWAP 與 volume ranking。比值型 alpha"
+    },
+    {
+        "id": "Alpha 73",
+        "category": "動能與趨勢",
+        "formula_comment": "//(max(rank(decay_linear(delta(vwap, 4.72775), 2.91864)), Ts_Rank(decay_linear(((delta(((open * 0.147155) + (low * (1 - 0.147155))), 2.03608) / ((open * 0.147155) + (low * (1 - 0.147155)))) * -1), 3.33829), 16.7411)) * -1)",
+        "dolphindb_code": "def WQAlpha73(vwap, open, low){\n    rank1 = rowRank(mavg(vwap - mfirst(vwap, 6), 1..3), percent=true)\n    deltax = open * 0.147155 + low * (1 - 0.147155)\n    delta = deltax - mfirst(deltax, 3)\n    rank2 = mrank(mavg(delta \\ deltax * (-1), 1..3), true, 17)\n    return max(rank1, rank2) * (-1)\n}",
+        "description_zh": "VWAP 變動。vs open/low 的變動。捕捉價格結構變化"
+    },
+    {
+        "id": "Alpha 74",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(correlation(close, sum(adv30, 37.4843), 15.1365)) < rank(correlation(rank(((high * 0.0261661) + (vwap * (1 - 0.0261661)))), rank(volume), 11.4791))) * -1)",
+        "dolphindb_code": "def WQAlpha74(vol, vwap, close, high){\n    rank1 = rowRank(mcorr(close, msum(mavg(vol, 30), 37), 15), percent=true)\n    rank2 = rowRank(mcorr(rowRank(rowRank(high * 0.0261661 + vwap * (1 - 0.0261661), percent=true), percent=true), rowRank(vol, percent=true), 11), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "close 與長期成交量。vs 價格與 volume rank correlation。判斷趨勢與資金一致性"
+    },
+    {
+        "id": "Alpha 75",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(correlation(vwap, volume, 4.24304)) < rank(correlation(rank(low), rank(adv50), 12.4413)))",
+        "dolphindb_code": "def WQAlpha75(vol, vwap, low){\n    return rowRank(mcorr(vwap, vol, 4), percent=true) < rowRank(mcorr(rowRank(low, percent=true), rowRank(mavg(vol, 50), percent=true), 12), percent=true)\n}",
+        "description_zh": "VWAP 與 volume correlation。vs low 與長期 volume。比較不同資金訊號"
+    },
+    {
+        "id": "Alpha 76",
+        "category": "行業中性化",
+        "formula_comment": "//(max(rank(decay_linear(delta(vwap, 1.24383), 11.8259)), Ts_Rank(decay_linear(Ts_Rank(correlation(IndNeutralize(low, IndClass.sector), adv81, 8.14941), 19.569), 17.1543), 19.383)) * -1)",
+        "dolphindb_code": "def WQAlpha76(vol, low, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "VWAP短線動模與低點均量共生分析。計算行業去均值化後，低點與長天期(81日)均量的20天相關性排名，並與極短線VWAP動能取MAX。捕捉深具板塊長線盤整特質者。"
+    },
+    {
+        "id": "Alpha 77",
+        "category": "價量相關性",
+        "formula_comment": "//min(rank(decay_linear(((((high + low) / 2) + high) - (vwap + high)), 20.0451)), rank(decay_linear(correlation(((high + low) / 2), adv40, 3.1614), 5.64125)))",
+        "dolphindb_code": "def WQAlpha77(vol, vwap, high, low){\n    rank1 = rowRank(mavg((high + low) \\ 2 + high - (vwap + high), 1..20), percent=true)\n    rank2 = rowRank(mavg(mcorr((high + low) \\ 2, mavg(vol, 40), 3), 1..6), percent=true)\n    return min(rank1, rank2)\n}",
+        "description_zh": "價格偏離 VWAP。vs 價格與成交量關係。取較弱訊號（min）"
+    },
+    {
+        "id": "Alpha 78",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(correlation(sum(((low * 0.352233) + (vwap * (1 - 0.352233))), 19.7428), sum(adv40, 19.7428), 6.83313))^rank(correlation(rank(vwap), rank(volume), 5.77492)))",
+        "dolphindb_code": "def WQAlpha78(vol, vwap, low){\n    rank1 = rowRank(mcorr(msum(low * 0.352233 + vwap * (1 - 0.352233), 20), msum(mavg(vol, 40), 20), 7), percent=true)\n    rank2 = rowRank(mcorr(rowRank(vwap, percent=true), rowRank(vol, percent=true), 6), percent=true)\n    return pow(rank1, rank2)\n}",
+        "description_zh": "low/VWAP 與成交量。再用次方強化。非線性價量關係"
+    },
+    {
+        "id": "Alpha 79",
+        "category": "行業中性化",
+        "formula_comment": "//(rank(delta(IndNeutralize(((close * 0.60733) + (open * (1 - 0.60733))), IndClass.sector), 1.23438)) < rank(correlation(Ts_Rank(vwap, 3.60973), Ts_Rank(adv150, 9.18637), 14.6644)))",
+        "dolphindb_code": "def WQAlpha79(vol, open, close, vwap, indclass){\n    tmpavg = byRow(contextby{avg, , indclass.row(0)}",
+        "description_zh": "板塊中性化合成價動量。將收開組合價格在板塊(sector)內去均值的動能排名，與VWAP與長均量相關性做比較，尋找板塊內領先反轉異動者。"
+    },
+    {
+        "id": "Alpha 80",
+        "category": "行業中性化",
+        "formula_comment": "//((rank(Sign(delta(IndNeutralize(((open * 0.868128) + (high * (1 - 0.868128))), IndClass.industry), 4.04545)))^Ts_Rank(correlation(high, adv10, 5.11456), 5.53756)) * -1)",
+        "dolphindb_code": "def WQAlpha80(vol, open, high, indclass){\n    tmpavg = byRow(contextby{avg, , indclass.row(0)}",
+        "description_zh": "行業內開高組合假突破反轉。利用開高價在行業平均內的差分訊號(1或-1)排序，指數化乘上高點與短均量相關性排名。主要嚴厲懲罰行業內逆勢拉高出貨者。"
+    },
+    {
+        "id": "Alpha 81",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(Log(product(rank((rank(correlation(vwap, sum(adv10, 49.6054), 8.47743))^4)), 14.9655))) < rank(correlation(rank(vwap), rank(volume), 5.07914))) * -1)",
+        "dolphindb_code": "def WQAlpha81(vol, vwap){\n    rank1 = rowRank(log(mprod(rowRank(pow(rowRank(mcorr(vwap, msum(mavg(vol, 10), 49), 8), percent=true), 4), percent=true), 15)), percent=true)\n    rank2 = rowRank(mcorr(rowRank(vwap, percent=true), rowRank(vol, percent=true), 5), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "VWAP 與 volume 的複雜組合（log + product）。vs 簡單價量關係。判斷市場結構"
+    },
+    {
+        "id": "Alpha 82",
+        "category": "行業中性化",
+        "formula_comment": "//(min(rank(decay_linear(delta(open, 1.46063), 14.8717)), Ts_Rank(decay_linear(correlation(IndNeutralize(volume, IndClass.sector), ((open * 0.634196) + (open * (1 - 0.634196))), 17.4842), 6.92131), 13.4283)) * -1)",
+        "dolphindb_code": "def WQAlpha82(vol, open, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "開盤跳空與行業均量動能發散。對開盤價做長週期時間衰減的動能計算，對比成交量行業去均值後與開盤表現的相關性。排雷低流動性假開高的標的。"
+    },
+    {
+        "id": "Alpha 83",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(delay(((high - low) / (sum(close, 5) / 5)), 2)) * rank(rank(volume))) / (((high - low) / (sum(close, 5) / 5)) / (vwap - close)))",
+        "dolphindb_code": "def WQAlpha83(vol, vwap, close, high, low){\n    return rowRank(mfirst((high - low) \\ (msum(close, 5) \\ 5), 3), percent=true) * rowRank(rowRank(vol, percent=true), percent=true) \\ (((high - low) \\ (msum(close, 5) \\ 5)) \\ (vwap - close))\n}",
+        "description_zh": "價格區間寬度。× 成交量。÷ VWAP 偏離。捕捉波動與資金"
+    },
+    {
+        "id": "Alpha 84",
+        "category": "動能與趨勢",
+        "formula_comment": "//SignedPower(Ts_Rank((vwap - ts_max(vwap, 15.3217)), 20.7127), delta(close, 4.96796))",
+        "dolphindb_code": "def WQAlpha84(vwap, close){\n    return pow(mrank(vwap - mmax(vwap, 15), true, 20), close - mfirst(close, 6))\n}",
+        "description_zh": "VWAP vs 過去高點。用價格變化做 power。非線性動能"
+    },
+    {
+        "id": "Alpha 85",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(correlation(((high * 0.876703) + (close * (1 - 0.876703))), adv30, 9.61331))^rank(correlation(Ts_Rank(((high + low) / 2), 3.70596), Ts_Rank(volume, 10.1595), 7.11408)))",
+        "dolphindb_code": "def WQAlpha85(vol, close, high, low){\n    rank1 = rowRank(mcorr(high * 0.876703 + close * (1 - 0.876703), mavg(vol, 30), 10), percent=true)\n    rank2 = rowRank(mcorr(mrank((high + low) \\ 2, true, 4), mrank(vol, true, 10), 7), percent=true)\n    return pow(rank1, rank2)\n}",
+        "description_zh": "high/close 與成交量。價格 ranking。多層 correlation"
+    },
+    {
+        "id": "Alpha 86",
+        "category": "價量相關性",
+        "formula_comment": "//((Ts_Rank(correlation(close, sum(adv20, 14.7444), 6.00049), 20.4195) < rank(((open + close) - (vwap + open)))) * -1)",
+        "dolphindb_code": "def WQAlpha86(vol, vwap, open, close){\n    rank1 = mrank(mcorr(close, msum(mavg(vol, 20), 15), 6), true, 20)\n    rank2 = rowRank(open + close - (vwap + open), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "close 與成交量。vs 價格位置（open/close vs VWAP）。判斷價格合理性"
+    },
+    {
+        "id": "Alpha 87",
+        "category": "行業中性化",
+        "formula_comment": "//(max(rank(decay_linear(delta(((close * 0.369701) + (vwap * (1 - 0.369701))), 1.91233), 2.65461)), Ts_Rank(decay_linear(abs(correlation(IndNeutralize(adv81, IndClass.industry), close, 13.4132)), 4.89768), 14.4535)) * -1)",
+        "dolphindb_code": "def WQAlpha87(vol, close, vwap, indclass){\n    adv81 = mavg(vol, 81)\n    decay = mavg(close * 0.369701 + vwap * (1 - 0.369701) - mfirst(close * 0.369701 + vwap * (1 - 0.369701), 3), 1..3)\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "尾盤中性化強弱與均量共生。收盤及VWAP組合動能排名的衰減，對比長線板塊均量去均質及收盤相關性的絕對值，用於辨識尾盤護盤或真拉升。"
+    },
+    {
+        "id": "Alpha 88",
+        "category": "價量相關性",
+        "formula_comment": "//min(rank(decay_linear(((rank(open) + rank(low)) - (rank(high) + rank(close))), 8.06882)), Ts_Rank(decay_linear(correlation(Ts_Rank(close, 8.44728), Ts_Rank(adv60, 20.6966), 8.01266), 6.65053), 2.61957))",
+        "dolphindb_code": "def WQAlpha88(vol, open, close, high, low){\n    rank1 = rowRank(mavg(rowRank(open, percent=true) + rowRank(low, percent=true) - (rowRank(high, percent=true) + rowRank(close, percent=true)), 1..8), percent=true)\n    rank2 = mrank(mavg(mcorr(mrank(close, true, 8), mrank(mavg(vol, 60), true, 21), 8), 1..7), true, 3)\n    return min(rank1, rank2)\n}",
+        "description_zh": "open/low vs high/close。價格與成交量關係。多面向價格結構"
+    },
+    {
+        "id": "Alpha 89",
+        "category": "行業中性化",
+        "formula_comment": "//(Ts_Rank(decay_linear(correlation(((low * 0.967285) + (low * (1 - 0.967285))), adv10, 6.94279), 5.51607), 3.79744) - Ts_Rank(decay_linear(delta(IndNeutralize(vwap, IndClass.industry), 3.48158), 10.1466), 15.3012))",
+        "dolphindb_code": "def WQAlpha89(vol, low, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "VWAP趨勢與中點量能比較。結合低點組合對短期均量相關性的時間排序，扣減行業中性化VWAP突破10日均值的排序，抓取行業內偏離較大的反轉現象。"
+    },
+    {
+        "id": "Alpha 90",
+        "category": "行業中性化",
+        "formula_comment": "//((rank((close - ts_max(close, 4.66719)))^Ts_Rank(correlation(IndNeutralize(adv40, IndClass.subindustry), low, 5.38375), 3.21856)) * -1)",
+        "dolphindb_code": "def WQAlpha90(vol, low, close, indclass){\n    adv40 = mavg(vol, 40)\n    tmpclose = close - mmax(close, 5)\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "極值反轉與低價相關指數化。將收盤落後最高點的程度，以均量與低價相關之行業中性排名進行指數化放大，做空弱勢但無量支撐個股。"
+    },
+    {
+        "id": "Alpha 91",
+        "category": "行業中性化",
+        "formula_comment": "//((Ts_Rank(decay_linear(decay_linear(correlation(IndNeutralize(close, IndClass.industry), volume, 9.74928), 16.398), 3.83219), 4.8667) - rank(decay_linear(correlation(vwap, adv30, 4.01303), 2.6809))) * -1)",
+        "dolphindb_code": "def WQAlpha91(vol, close, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "行業收盤相關與VWAP偏差對抗。行業去均值的收盤價與量相關的雙重衰減，扣去短線VWAP與均量的衰減排名。做空短期弱勢無量者。"
+    },
+    {
+        "id": "Alpha 92",
+        "category": "價量相關性",
+        "formula_comment": "//min(Ts_Rank(decay_linear(((((high + low) / 2) + close) < (low + open)), 14.7221), 18.8683), Ts_Rank(decay_linear(correlation(rank(low), rank(adv30), 7.58555), 6.94024), 6.80584))",
+        "dolphindb_code": "def WQAlpha92(vol, open, close, high, low){\n    rank1 = mrank(mavg(((high + low) \\ 2 + close) < (low + open), 1..15), true, 19)\n    rank2 = mrank(mavg(mcorr(rowRank(low, percent=true), rowRank(mavg(vol, 30), percent=true), 8), 1..7), true, 7)\n    return min(rank1, rank2)\n}",
+        "description_zh": "價格位置條件判斷。low 與成交量關係。取較弱訊號"
+    },
+    {
+        "id": "Alpha 93",
+        "category": "行業中性化",
+        "formula_comment": "//(Ts_Rank(decay_linear(correlation(IndNeutralize(vwap, IndClass.industry), adv81, 17.4193), 19.848), 7.54455) / rank(decay_linear(delta(((close * 0.524434) + (vwap * (1 - 0.524434))), 2.77377), 16.2664)))",
+        "dolphindb_code": "def WQAlpha93(vol, close, vwap, indclass){\n    tmp = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "超長期VWAP關聯與短線動態阻力比值。計算行業去均值後的VWAP對超長期(81天)均量相關性的衰減排名，除以極短線綜合價動能。發現長期穩健而短線被打壓的錯殺股。"
+    },
+    {
+        "id": "Alpha 94",
+        "category": "價量相關性",
+        "formula_comment": "//((rank((vwap - ts_min(vwap, 11.5783)))^Ts_Rank(correlation(Ts_Rank(vwap, 19.6462), Ts_Rank(adv60, 4.02992), 18.0926), 2.70756)) * -1)",
+        "dolphindb_code": "def WQAlpha94(vol, vwap){\n    rank1 = rowRank(vwap - mmin(vwap, 12), percent=true)\n    rank2 = mrank(mcorr(mrank(vwap, true, 20), mrank(mavg(vol, 60), true, 4), 18), true, 3)\n    return pow(rank1, rank2) * (-1)\n}",
+        "description_zh": "VWAP vs 低點。× VWAP 與成交量 correlation。非線性結合"
+    },
+    {
+        "id": "Alpha 95",
+        "category": "價量相關性",
+        "formula_comment": "//(rank((open - ts_min(open, 12.4105))) < Ts_Rank((rank(correlation(sum(((high + low) / 2), 19.1351), sum(adv40, 19.1351), 12.8742))^5), 11.7584))",
+        "dolphindb_code": "def WQAlpha95(vol, open, high, low){\n    rank1 = rowRank(open - mmin(open, 12), percent=true)\n    rank2 = mrank(pow(rowRank(mcorr(msum((high + low) \\ 2, 19), msum(mavg(vol, 40), 19), 13), percent=true), 5), true, 12)\n    return rank1 < rank2\n}",
+        "description_zh": "open vs 低點。vs 價量 correlation（平方）。判斷價格位置"
+    },
+    {
+        "id": "Alpha 96",
+        "category": "價量相關性",
+        "formula_comment": "//(max(Ts_Rank(decay_linear(correlation(rank(vwap), rank(volume), 3.83878), 4.16783), 8.38151), Ts_Rank(decay_linear(Ts_ArgMax(correlation(Ts_Rank(close, 7.45404), Ts_Rank(adv60, 4.13242), 3.65459), 12.6556), 14.0365), 13.4143)) * -1)",
+        "dolphindb_code": "def WQAlpha96(vol, vwap, close){\n    rank1 = mrank(mavg(mcorr(rowRank(vwap, percent=true), rowRank(vol, percent=true), 4), 1..4), true, 8)\n    rank2 = mrank(mavg(mimax(mcorr(mrank(close, true, 7), mrank(mavg(vol, 60), true, 4), 4), 13), 1..14), true, 13)\n    return max(rank1, rank2) * (-1)\n}",
+        "description_zh": "VWAP 與 volume correlation。vs 價格與成交量的極值位置。取較強訊號"
+    },
+    {
+        "id": "Alpha 97",
+        "category": "行業中性化",
+        "formula_comment": "//((rank(decay_linear(delta(IndNeutralize(((low * 0.721001) + (vwap * (1 - 0.721001))), IndClass.industry), 3.3705), 20.4523)) - Ts_Rank(decay_linear(Ts_Rank(correlation(Ts_Rank(low, 7.87871), Ts_Rank(adv60, 17.255), 4.97547), 18.5925), 15.7152), 6.71659)) * -1)",
+        "dolphindb_code": "def WQAlpha97(vol, low, vwap, indclass){\n    tmp = low * 0.721001 + vwap * (1 - 0.721001)\n    tmpavg = byRow(contextby{avg, , indclass.row(0)}",
+        "description_zh": "行業極端超賣共振器。利用行業去均質化後的低價均價組合做超長期的動能平滑衰減，並扣除短線低點相關震盪，專門在行業泥沙俱下時摸底。"
+    },
+    {
+        "id": "Alpha 98",
+        "category": "價量相關性",
+        "formula_comment": "//(rank(decay_linear(correlation(vwap, sum(adv5, 26.4719), 4.58418), 7.18088)) - rank(decay_linear(Ts_Rank(Ts_ArgMin(correlation(rank(open), rank(adv15), 20.8187), 8.62571), 6.95668), 8.07206)))",
+        "dolphindb_code": "def WQAlpha98(vwap, open, vol){\n    return rowRank(X=mavg(mcorr(vwap, msum(mavg(vol, 5), 26), 5), 1..7), percent=true) - rowRank(X=mavg(mrank(9 - mimin(mcorr(rowRank(X=open, percent=true), rowRank(X=mavg(vol, 15), percent=true), 21), 9), true, 7), 1..8), percent=true)\n}",
+        "description_zh": "VWAP 與短期成交量。− open 與成交量 correlation。差分型 alpha"
+    },
+    {
+        "id": "Alpha 99",
+        "category": "價量相關性",
+        "formula_comment": "//((rank(correlation(sum(((high + low) / 2), 19.8975), sum(adv60, 19.8975), 8.8136)) < rank(correlation(low, volume, 6.28259))) * -1)",
+        "dolphindb_code": "def WQAlpha99(vol, high, low){\n    rank1 = rowRank(mcorr(msum((high + low) \\ 2, 20), msum(mavg(vol, 60), 20), 9), percent=true)\n    rank2 = rowRank(mcorr(low, vol, 6), percent=true)\n    return (rank1 < rank2) * (-1)\n}",
+        "description_zh": "中價（high+low）與長期成交量。vs low 與 volume。比較兩種價量關係"
+    },
+    {
+        "id": "Alpha 100",
+        "category": "行業中性化",
+        "formula_comment": "//(0 - (1 * (((1.5 * scale(indneutralize(indneutralize(rank(((((close - low) - (high - close)) / (high - low)) * volume)), IndClass.subindustry), IndClass.subindustry))) - scale(indneutralize((correlation(close, rank(adv20), 5) - rank(ts_argmin(close, 30))), IndClass.subindustry))) * (volume / adv20))))",
+        "dolphindb_code": "def WQAlpha100(vol, high, low, close, indclass){\n    tmprank = rowRank(((close - low - (high - close)) / (high - low) * vol), percent=true)\n    ind1 = byRow(contextby{demean, , indclass.row(0)}",
+        "description_zh": "純行業中性兩極反轉策略。使用K線相對震幅加權成交量做多次子行業中性化，對比收盤價短期相關的二次中性化，並與流動性佔比相乘。尋根錯殺行業低估值標的。"
+    },
+    {
+        "id": "Alpha 101",
+        "category": "橫截面排序",
+        "formula_comment": "//((close - open) / ((high - low) + .001))",
+        "dolphindb_code": "def WQAlpha101(close, open, high, low){\n    return ((close - open) \\ (high - low + 0.001));\n}",
+        "description_zh": "(close - open) / (high - low)。當日價格在區間的位置。最基礎的 price action"
+    }
+]

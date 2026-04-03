@@ -1,0 +1,461 @@
+//alpha 1
+//rank(Ts_ArgMax(SignedPower((returns<0?stddev(returns,20):close), 2), 5))-0.5
+
+def WQAlpha1(close){
+    ts = mimax(pow(iif(ratios(close) - 1 < 0, mstd(ratios(close) - 1, 20), close), 2.0), 5)
+    return rowRank(X=ts, percent=true) - 0.5
+}
+
+
+
+//alpha 2
+//(-1 * correlation(rank(delta(log(volume), 2)), rank(((close - open) / open)), 6))
+
+def WQAlpha2(vol, close, open){
+    delta = log(vol) - log(mfirst(vol, 3))
+    rank1 = rowRank(delta, percent=true)
+    rank2 = rowRank((close - open) \ open, percent=true)
+    return -mcorr(rank1, rank2, 6)
+}
+
+
+//alpha 3
+//(-1 * correlation(rank(open), rank(volume), 10))
+
+def WQAlpha3(vol, open){
+    return -mcorr(rowRank(open, percent=true), rowRank(vol, percent=true), 10)
+}
+
+
+
+//alpha 4
+//(-1 * Ts_Rank(rank(low), 9))
+
+def WQAlpha4(low){
+    return -mrank(rowRank(low, percent=true), true, 9)
+}
+
+
+
+//alpha 5
+//(rank((open - (sum(vwap, 10) / 10))) * (-1 * abs(rank((close - vwap)))))
+
+def WQAlpha5(vwap, open, close){
+    rank1 = rowRank((open - (msum(vwap, 10) \ 10)), percent=true)
+    rank2 = rowRank((close - vwap), percent=true)
+    return rank1 * (-1 * abs(rank2))
+}
+
+
+
+//alpha 6
+//(-1 * correlation(open, volume, 10))
+
+def WQAlpha6(vol, open){
+    return -mcorr(open, vol, 10)
+}
+
+
+//alpha 7
+//((adv20 < volume) ? ((-1 * ts_rank(abs(delta(close, 7)), 60)) * sign(delta(close, 7))) : (-1 * 1))
+
+def WQAlpha7(vol, close){
+    delta = close - mfirst(close, 8)
+    return iif(mavg(vol, 20) < vol, -mrank(abs(delta), true, 60) * sign(delta), -1)
+}
+
+
+
+//alpha 8
+//(-1 * rank(((sum(open, 5) * sum(returns, 5)) - delay((sum(open, 5) * sum(returns, 5)), 10))))
+
+def WQAlpha8(open, close){
+    sums = msum(open, 5) * msum((ratios(close) - 1), 5)
+    return -rowRank((sums - mfirst(sums, 11)), percent=true)
+}
+
+
+
+//alpha 9
+// ((0 < ts_min(delta(close, 1), 5)) ? delta(close, 1) : ((ts_max(delta(close, 1), 5) < 0) ? delta(close, 1) : (-1 * delta(close, 1))))
+
+def WQAlpha9(close){
+    delta = close - mfirst(close, 2)
+    iffalse = iif(mmax(delta, 5) < 0, delta, -delta)
+    return iif(0 < mmin(delta, 5), delta, iffalse)
+}
+
+
+
+//alpha 10
+//rank(((0 < ts_min(delta(close, 1), 4)) ? delta(close, 1) : ((ts_max(delta(close, 1), 4) < 0) ? delta(close, 1) : (-1 * delta(close, 1)))))
+
+def WQAlpha10(close){
+    delta = close - mfirst(close, 2)
+    iffalse = iif(mmax(delta, 4) < 0, delta, -delta)
+    return rowRank(iif(0 < mmin(delta, 4), delta, iffalse), percent=true)
+}
+
+
+
+//alpha 11
+//((rank(ts_max((vwap - close), 3)) + rank(ts_min((vwap - close), 3))) * rank(delta(volume, 3)))
+
+def WQAlpha11(vwap, vol, close){
+    delta = vol - mfirst(vol, 4)
+    rank1 = rowRank(mmax((vwap - close), 3), percent=true)
+    rank2 = rowRank(mmin((vwap - close), 3), percent=true)
+    rank3 = rowRank(delta, percent=true)
+    return (rank1 + rank2) * rank3
+}
+
+
+
+//alpha 12
+//(sign(delta(volume, 1)) * (-1 * delta(close, 1)))
+
+def WQAlpha12(vol, close){
+    return sign((vol - mfirst(vol, 2))) * (-1 * (close - mfirst(close, 2)))
+}
+
+
+
+//alpha 13
+//(-1 * rank(covariance(rank(close), rank(volume), 5)))
+
+def WQAlpha13(vol, close){
+    return -rowRank(mcovar(rowRank(close, percent=true), rowRank(vol, percent=true), 5), percent=true)
+}
+
+
+
+//alpha 14
+//((-1 * rank(delta(returns, 3))) * correlation(open, volume, 10))
+
+def WQAlpha14(vol, open, close){
+    returns = ratios(close) - 1
+    delta = returns - mfirst(returns, 4)
+    return -rowRank(delta, percent=true) * mcovar(open, vol, 10)
+}
+
+
+
+//alpha 15
+//(-1 * sum(rank(correlation(rank(high), rank(volume), 3)), 3))
+
+def WQAlpha15(vol, high){
+    return -msum(rowRank(mcorr(rowRank(high, percent=true), rowRank(vol, percent=true), 3), percent=true), 3)
+}
+
+
+
+//alpha 16
+//(-1 * rank(covariance(rank(high), rank(volume), 5)))
+
+def WQAlpha16(vol, high){
+    return -rowRank(mcovar(rowRank(high, percent=true), rowRank(vol, percent=true), 5), percent=true)
+}
+
+
+
+//alpha 17
+//(((-1 * rank(ts_rank(close, 10))) * rank(delta(delta(close, 1), 1))) * rank(ts_rank((volume / adv20), 5)))
+
+def WQAlpha17(vol, close){
+    rank1 = rowRank(mrank(close, true, 10), percent=true)
+    rank2 = rowRank((close - mfirst(close, 2)) - mfirst((close - mfirst(close, 2)), 2), percent=true)
+    rank3 = rowRank(mrank((vol \ mavg(vol, 20)), true, 5), percent=true)
+    return -rank1 * rank2 * rank3
+}
+
+
+
+//alpha 18
+//(-1 * rank(((stddev(abs((close - open)), 5) + (close - open)) + correlation(close, open, 10))))
+
+def WQAlpha18(close, open){
+    return -rowRank((mstd(abs(close - open), 5) + close - open + mcorr(close, open, 10)), percent=true)
+}
+
+
+
+//alpha 19
+//((-1 * sign(((close - delay(close, 7)) + delta(close, 7)))) * (1 + rank((1 + sum(returns, 250)))))
+
+def WQAlpha19(close){
+    return -sign(close - mfirst(close, 8) + close - mfirst(close, 8)) * (1 + rowRank((1 + msum((ratios(close) - 1), 250)), percent=true))
+}
+
+
+
+//alpha 20
+//(((-1 * rank((open - delay(high, 1)))) * rank((open - delay(close, 1)))) * rank((open - delay(low, 1))))
+
+def WQAlpha20(open, close, high, low){
+    rank1 = rowRank((open - mfirst(high, 2)), percent=true)
+    rank2 = rowRank((open - mfirst(close, 2)), percent=true)
+    rank3 = rowRank((open - mfirst(low, 2)), percent=true)
+    return -rank1 * rank2 * rank3
+}
+
+
+
+//alpha 21
+//((((sum(close, 8) / 8) + stddev(close, 8)) < (sum(close, 2) / 2)) ? (-1 * 1) : (((sum(close, 2) / 2) < ((sum(close, 8) / 8) - stddev(close, 8))) ? 1 : (((1 < (volume / adv20)) || ((volume / adv20) == 1)) ? 1 : (-1 * 1))))
+
+def WQAlpha21(close, vol){
+    cond1 = (msum(close, 8) \ 8 + mstd(close, 8)) < (msum(close, 2) \ 2)
+    cond2 = (msum(close, 2) \ 2) < (msum(close, 8) \ 8 - mstd(close, 8))
+    cond3 = (1 < (vol \ mavg(vol, 20))) || (vol \ mavg(vol, 20) == 1)
+    return iif(cond1, -1, iif(cond2, 1, iif(cond3, 1, -1)))
+}
+
+
+
+//alpha 22
+//(-1 * (delta(correlation(high, volume, 5), 5) * rank(stddev(close, 20))))
+
+def WQAlpha22(close, vol, high){
+    delta = mcorr(high, vol, 5) - mfirst(mcorr(high, vol, 5), 6)
+    return -delta * rowRank(mstd(close, 20), percent=true)
+}
+
+
+
+//alpha 23
+//(((sum(high, 20) / 20) < high) ? (-1 * delta(high, 2)) : 0)
+
+def WQAlpha23(high){
+    delta = high - mfirst(high, 3)
+    return iif((msum(high, 20) \ 20 < high), -delta, 0)
+}
+
+
+
+//alpha 24
+//((((delta((sum(close, 100) / 100), 100) / delay(close, 100)) < 0.05) || ((delta((sum(close, 100) / 100), 100) / delay(close, 100)) == 0.05)) ? (-1 * (close - ts_min(close, 100))) : (-1 * delta(close, 3)))
+
+def WQAlpha24(close){
+    cond = (msum(close, 100) \ 100 - mfirst(msum(close, 100) \ 100, 101)) \ mfirst(close, 101) <= 0.05
+    return iif(cond, -(close - mmin(close, 100)), -(close - mfirst(close, 4)))
+}
+
+
+
+//alpha 25
+//rank(((((-1 * returns) * adv20) * vwap) * (high - close)))
+
+def WQAlpha25(close, vol, high, vwap){
+    return rowRank((-(ratios(close) - 1) * mavg(vol, 20) * vwap * (high -close)), percent=true)
+}
+
+
+
+//alpha 26
+//(-1 * ts_max(correlation(ts_rank(volume, 5), ts_rank(high, 5), 5), 3))
+
+def WQAlpha26(vol, high){
+    return -mmax(mcorr(mrank(vol, true, 5), mrank(high, true, 5), 5), 3)
+}
+
+
+
+//alpha 27
+//((0.5 < rank((sum(correlation(rank(volume), rank(vwap), 6), 2) / 2.0))) ? (-1 * 1) : 1)
+
+def WQAlpha27(vol, vwap){
+    return iif(0.5 < rowRank((msum(mcorr(rowRank(vol, percent=true), rowRank(vwap, percent=true), 6), 2) \ 2.0), percent=true), -1, 1)
+}
+
+
+
+//alpha 28
+//scale(((correlation(adv20, low, 5) + ((high + low) / 2)) - close))
+
+def WQAlpha28(vol, high, low, close){
+    toscale = mcorr(mavg(vol, 20), low, 5) + ((high + low) \ 2) - close
+    return toscale \ rowSum(abs(toscale))
+}
+
+
+
+//alpha 29
+//(min(product(rank(rank(scale(log(sum(ts_min(rank(rank((-1 * rank(delta((close - 1), 5))))), 2), 1))))), 1), 5) + ts_rank(delay((-1 * returns), 6), 5))
+
+def WQAlpha29(close){
+    toscale = log(mmin(rowRank(rowRank((-rowRank((close - 1 - mfirst(close - 1, 6)), percent=true)), percent=true), percent=true), 2))
+    scale = toscale \ rowSum(abs(toscale))
+    ranks = rowRank(rowRank(scale, percent=true), percent=true)
+    return mmin(ranks, 5) + mrank(mfirst(-(ratios(close) - 1), 7), true, 5)
+}
+
+
+
+//alpha 30
+//(((1.0 - rank(((sign((close - delay(close, 1))) + sign((delay(close, 1) - delay(close, 2)))) + sign((delay(close, 2) - delay(close, 3)))))) * sum(volume, 5)) / sum(volume, 20))
+
+def WQAlpha30(vol, close){
+    rank1 = rowRank(sign(close - mfirst(close, 2)) + sign(mfirst(close, 2) - mfirst(close, 3)) + sign(mfirst(close, 3) - mfirst(close, 4)), percent=true)
+    return (1.0 - rank1) * msum(vol, 5) \ msum(vol, 20)
+}
+
+
+
+//alpha 31
+// ((rank(rank(rank(decay_linear((-1 * rank(rank(delta(close, 10)))), 10)))) + rank((-1 * delta(close, 3)))) + sign(scale(correlation(adv20, low, 12))))
+
+def WQAlpha31(vol, close, low){
+    decay_linear = mavg(-rowRank(rowRank((close - mfirst(close, 11)), percent=true), percent=true), 1..10)
+    rank1 = rowRank(rowRank(rowRank(decay_linear, percent=true), percent=true), percent=true)
+    rank2 = rowRank(-(close - mfirst(close, 4)), percent=true)
+    toscale = mcorr(mavg(vol, 20), low, 12)
+    scale = toscale \ rowSum(abs(toscale))
+    return rank1 + rank2 + sign(scale)
+}
+
+
+
+//alpha 32
+//(scale(((sum(close, 7) / 7) - close)) + (20 * scale(correlation(vwap, delay(close, 5), 230))))
+
+def WQAlpha32(close, vwap){
+    toscale1 = msum(close, 7) \ 7 - close
+    scale1 = toscale1 \ rowSum(abs(toscale1))
+    toscale2 = mcorr(vwap, mfirst(close, 6), 230)
+    scale2 = toscale2 \ rowSum(abs(toscale2))
+    return scale1 + 20 * scale2
+}
+
+
+
+//alpha 33
+//rank((-1 * ((1 - (open / close))^1)))
+
+def WQAlpha33(open, close){
+    return rowRank((open \ close - 1), percent=true)
+}
+
+
+
+//alpha 34
+//rank(((1 - rank((stddev(returns, 2) / stddev(returns, 5)))) + (1 - rank(delta(close, 1)))))
+
+def WQAlpha34(close){
+    return rowRank(1 - rowRank((mstd(ratios(close) - 1, 2) \ mstd(ratios(close) - 1, 5)), percent=true) + 1 - rowRank((close - mfirst(close, 2)), percent=true), percent=true)
+}
+
+
+
+//alpha 35
+//((Ts_Rank(volume, 32) * (1 - Ts_Rank(((close + high) - low), 16))) * (1 - Ts_Rank(returns, 32)))
+
+def WQAlpha35(vol, close, high, low){
+    return mrank(vol, true, 32) * (1 - mrank((close + high - low), true, 16)) * (1 - mrank((ratios(close) - 1), true, 32))
+}
+
+
+
+//alpha 36
+//(((((2.21 * rank(correlation((close - open), delay(volume, 1), 15))) + (0.7 * rank((open - close)))) + (0.73 * rank(Ts_Rank(delay((-1 * returns), 6), 5)))) + rank(abs(correlation(vwap, adv20, 6)))) + (0.6 * rank((((sum(close, 200) / 200) - open) * (close - open)))))
+
+def WQAlpha36(vol, open, close, vwap){
+    return 2.21 * rowRank(mcorr((close - open), mfirst(vol, 2), 15), percent=true) + 0.7 * rowRank((open - close), percent=true) + 0.73 * rowRank(mrank(mfirst(-(ratios(close) - 1), 7), true, 5), percent=true) + rowRank(abs(mcorr(vwap, mavg(vol, 20), 6)), percent=true) + 0.6 * rowRank((msum(close, 200) \ 200 - open) * (close - open), percent=true)
+}
+
+
+
+//alpha 37
+//(rank(correlation(delay((open - close), 1), close, 200)) + rank((open - close)))
+
+def WQAlpha37(open, close){
+    return rowRank(mcorr(mfirst((open - close), 2), close, 200), percent=true) + rowRank((open - close), percent=true)
+}
+
+
+
+//alpha 38
+//((-1 * rank(Ts_Rank(close, 10))) * rank((close / open)))
+
+def WQAlpha38(open, close){
+    return -rowRank(mrank(close, true, 10), percent=true) * rowRank((close \ open), percent=true)
+}
+
+
+
+//alpha 39
+//((-1 * rank((delta(close, 7) * (1 - rank(decay_linear((volume / adv20), 9)))))) * (1 + rank(sum(returns, 250))))
+
+def WQAlpha39(vol, close){
+    decay_linear = mavg((vol \ mavg(vol, 20)), 1..9)
+    return -rowRank((close - mfirst(close, 8)) * (1 - rowRank(decay_linear, percent=true)), percent=true) * (1 + rowRank(msum(ratios(close - 1), 250), percent=true))
+}
+
+
+
+//alpha 40
+//((-1 * rank(stddev(high, 10))) * correlation(high, volume, 10))
+
+def WQAlpha40(vol, high){
+    return -rowRank(mstd(high, 10), percent=true) * mcorr(high, vol, 10)
+}
+
+//alpha 41
+//(((high * low)^0.5) - vwap)
+
+def WQAlpha41(high, low, vwap){
+    return pow(high * low, 0.5) - vwap
+}
+
+//alpha 42
+//(rank((vwap - close)) / rank((vwap + close)))
+
+def WQAlpha42(vwap, close){
+    return rowRank((vwap - close), percent=true) \ rowRank((vwap + close), percent=true)
+}
+
+
+
+//alpha 43
+//(ts_rank((volume / adv20), 20) * ts_rank((-1 * delta(close, 7)), 8))
+
+def WQAlpha43(vol, close){
+    return mrank((vol \ mavg(vol, 20)), true, 20) * mrank(-(close - mfirst(close, 8)), true, 8)
+}
+
+
+
+//alpha 44
+//(-1 * correlation(high, rank(volume), 5))
+
+def WQAlpha44(vol, high){
+    return -mcorr(high, rowRank(vol, percent=true), 5)
+}
+
+
+
+//alpha 45
+//(-1 * ((rank((sum(delay(close, 5), 20) / 20)) * correlation(close, volume, 2)) * rank(correlation(sum(close, 5), sum(close, 20), 2))))
+
+def WQAlpha45(vol, close){
+    return -rowRank(msum(mfirst(close, 6), 20) \ 20, percent=true) * mcorr(close, vol, 2) * rowRank(mcorr(msum(close, 5), msum(close, 20), 2), percent=true)
+}
+
+
+
+//alpha 46
+//((0.25 < (((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10))) ? (-1 * 1) : (((((delay(close, 20) - delay(close, 10)) / 10) - ((delay(close, 10) - close) / 10)) < 0) ? 1 : ((-1 * 1) * (close - delay(close, 1)))))
+
+def WQAlpha46(close){
+    cond = (mfirst(close, 21) - mfirst(close, 11)) \ 10 - (mfirst(close, 11) - close) \ 10
+    return iif(0.25 < cond, -1, iif(cond < 0, 1, (mfirst(close, 2) - close)))
+}
+
+
+
+//alpha 47
+//((((rank((1 / close)) * volume) / adv20) * ((high * rank((high - close))) / (sum(high, 5) / 5))) - rank((vwap - delay(vwap, 5))))
+
+def WQAlpha47(vol, close, high, vwap){
+    return rowRank(1 \ close, percent=true) * vol \ mavg(vol, 20) * (high * rowRank(high - close, percent=true) \ (msum(high, 5) \ 5)) - rowRank(vwap - mfirst(vwap, 6), percent=true)
+}
+
